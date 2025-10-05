@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AstroPlanner: Adverse Weather Likelihood</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'nasa-blue': '#1a237e',
+                        'nasa-gold': '#ffc107',
+                        'risk-low': '#10b981', // Green
+                        'risk-moderate': '#f59e0b', // Yellow
+                        'risk-high': '#ef4444', // Red
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        /* Custom styles for the app */
+        body {
+            background-color: #111827; /* Dark background for a space theme */
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+        }
+        .card {
+            background-color: #1f2937;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+            border: 1px solid #374151;
+        }
+        .gauge-bar {
+            height: 10px;
+            border-radius: 9999px;
+            transition: width 1.5s ease-out;
+            background-color: #374151;
+            overflow: hidden;
+        }
+        .gauge-fill {
+            height: 100%;
+            transition: width 1.5s ease-out, background-color 0.5s;
+        }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center">
+
+    <div class="w-full max-w-4xl mx-auto py-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-white tracking-wider mb-2">AstroPlanner</h1>
+            <p class="text-nasa-gold text-lg italic">Historical Likelihood Engine for Outdoor Events</p>
+        </header>
+
+        <!-- Input Card -->
+        <div id="input-card" class="card rounded-xl p-6 md:p-8 mb-8">
+            <h2 class="text-2xl font-semibold text-white mb-6">Plan Your Event: Customized Query</h2>
+            
+            <form id="query-form" class="space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <!-- Latitude Input -->
+                    <div>
+                        <label for="latitude" class="block text-sm font-medium text-gray-300 mb-1">Location Latitude (e.g., 34.05)</label>
+                        <input type="number" id="latitude" placeholder="34.05" step="0.01" min="-90" max="90" required class="w-full px-4 py-2 rounded-lg bg-gray-700 text-white placeholder-gray-400 focus:ring-nasa-gold focus:border-nasa-gold border border-gray-600">
+                        <p class="text-xs text-gray-400 mt-1">Simulates NASA EO data extraction for this grid coordinate.</p>
+                    </div>
+
+                    <!-- Longitude Input -->
+                    <div>
+                        <label for="longitude" class="block text-sm font-medium text-gray-300 mb-1">Location Longitude (e.g., -118.25)</label>
+                        <input type="number" id="longitude" placeholder="-118.25" step="0.01" min="-180" max="180" required class="w-full px-4 py-2 rounded-lg bg-gray-700 text-white placeholder-gray-400 focus:ring-nasa-gold focus:border-nasa-gold border border-gray-600">
+                    </div>
+                </div>
+
+                <!-- Month Selection -->
+                <div>
+                    <label for="month" class="block text-sm font-medium text-gray-300 mb-1">Target Month for Event</label>
+                    <select id="month" required class="w-full px-4 py-2 rounded-lg bg-gray-700 text-white focus:ring-nasa-gold focus:border-nasa-gold border border-gray-600">
+                        <option value="">Select Month (Historical Data Period)</option>
+                        <option value="1">January</option>
+                        <option value="2">February</option>
+                        <option value="3">March</option>
+                        <option value="4">April</option>
+                        <option value="5">May</option>
+                        <option value="6">June</option>
+                        <option value="7">July</option>
+                        <option value="8">August</option>
+                        <option value="9">September</option>
+                        <option value="10">October</option>
+                        <option value="11">November</option>
+                        <option value="12">December</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="w-full bg-nasa-gold text-nasa-blue font-bold py-3 rounded-xl hover:bg-yellow-400 transition duration-300 ease-in-out shadow-lg">
+                    Analyze Likelihood
+                </button>
+            </form>
+        </div>
+
+        <!-- Results Card -->
+        <div id="results-card" class="card rounded-xl p-6 md:p-8 hidden">
+            <h2 class="text-2xl font-semibold text-white mb-6">Risk Assessment for <span id="location-display" class="text-nasa-gold"></span></h2>
+            
+            <div id="results-container" class="space-y-6">
+                <!-- Results will be injected here -->
+            </div>
+
+            <div id="message-box" class="mt-8 p-4 rounded-lg text-center bg-gray-800 text-gray-300">
+                <p>⚠️ **Disclaimer:** This analysis is based on a simulation of historical NASA Earth Observation data for the selected coordinates and month. It is **not** a forecast, but a statistical likelihood of extreme events occurring.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global utility to provide a consistent user ID for any potential future Firestore implementation
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // --- Mock Historical Data Engine (Simulating NASA EO Analysis) ---
+        // This function simulates retrieving the adverse weather probabilities based on decades of historical data
+        // for a given location (Lat/Lon) and time (Month).
+        
+        /**
+         * Generates mock historical probability data.
+         * In a real project, this would involve a backend querying a NASA data API (like those available through GEE or Earthdata).
+         * Probabilities are highly dependent on the location and month (e.g., higher heat risk in July near the equator).
+         */
+        function getMockHistoricalProbability(lat, lon, month) {
+            // Normalize inputs for consistent mock results
+            const latKey = Math.round(lat / 10) * 10;
+            const monthKey = parseInt(month);
+            
+            // Base probabilities (adjust these values to simulate different climate zones)
+            let baseHot = 0, baseCold = 0, baseWet = 0, baseWindy = 0;
+
+            // Scenario 1: Northern Hemisphere Summer (July/August) - High Heat/Discomfort, Low Cold
+            if (monthKey >= 6 && monthKey <= 8) {
+                baseHot = 35; 
+                baseCold = 5;
+                baseWet = 20; // Depending on monsoon/storm season
+                baseWindy = 15;
+            } 
+            // Scenario 2: Northern Hemisphere Winter (Jan/Feb) - High Cold, Low Heat/Discomfort
+            else if (monthKey === 1 || monthKey === 2 || monthKey === 12) {
+                baseHot = 5;
+                baseCold = 30;
+                baseWet = 15;
+                baseWindy = 25; // Often windier in winter storms
+            } 
+            // Scenario 3: Shoulder Seasons (Spring/Fall) - More variability, moderate risks
+            else {
+                baseHot = 15;
+                baseCold = 15;
+                baseWet = 25;
+                baseWindy = 20;
+            }
+
+            // Introduce location modifier: Low latitudes (near equator) mean higher heat/wet risk
+            const latModifier = Math.abs(lat) < 30 ? 1.2 : 0.8;
+            baseHot *= latModifier;
+            baseCold /= latModifier;
+            baseWet *= latModifier;
+
+            // Simple randomness for a realistic, non-deterministic feel
+            const randomVariance = () => Math.floor(Math.random() * 10) - 5; 
+
+            const data = {
+                'veryHot': Math.max(0, Math.min(100, Math.round(baseHot + randomVariance()))),
+                'veryCold': Math.max(0, Math.min(100, Math.round(baseCold + randomVariance()))),
+                'veryWindy': Math.max(0, Math.min(100, Math.round(baseWindy + randomVariance()))),
+                'veryWet': Math.max(0, Math.min(100, Math.round(baseWet + randomVariance()))),
+                // 'Very Uncomfortable' is derived from a composite index (e.g., Heat Index or THI)
+                // We'll calculate it based on a combination of hot and wet risks.
+                'veryUncomfortable': Math.max(0, Math.min(100, Math.round((baseHot * 0.7 + baseWet * 0.3) + randomVariance() * 2))),
+            };
+            
+            // Ensure no probability is over 100 or under 0
+            Object.keys(data).forEach(key => {
+                data[key] = Math.round(Math.min(100, Math.max(0, data[key])));
+            });
+
+            return data;
+        }
+
+        // --- Core Application Logic ---
+
+        const form = document.getElementById('query-form');
+        const resultsContainer = document.getElementById('results-container');
+        const resultsCard = document.getElementById('results-card');
+        const locationDisplay = document.getElementById('location-display');
+        const months = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+        /**
+         * Determines the color class based on the risk percentage.
+         * @param {number} probability - The likelihood percentage (0-100).
+         * @returns {string} Tailwind CSS class for color.
+         */
+        function getRiskColor(probability) {
+            if (probability >= 50) return 'bg-risk-high';
+            if (probability >= 20) return 'bg-risk-moderate';
+            return 'bg-risk-low';
+        }
+
+        /**
+         * Renders the results in the results container.
+         * @param {Object} results - The probability results object.
+         * @param {number} lat - Latitude input.
+         * @param {number} lon - Longitude input.
+         * @param {string} monthName - Name of the month.
+         */
+        function renderResults(results, lat, lon, monthName) {
+            resultsContainer.innerHTML = ''; // Clear previous results
+            locationDisplay.textContent = `${lat}° N, ${lon}° E in ${monthName}`;
+
+            const conditions = {
+                'veryHot': 'Very Hot Conditions (90th Percentile Temp)',
+                'veryCold': 'Very Cold Conditions (10th Percentile Temp)',
+                'veryWindy': 'Very Windy Conditions (95th Percentile Wind Speed)',
+                'veryWet': 'Very Wet Conditions (95th Percentile Precipitation)',
+                'veryUncomfortable': 'Very Uncomfortable Conditions (Composite Discomfort Index)',
+            };
+
+            // Create a result block for each condition
+            Object.keys(conditions).forEach(key => {
+                const probability = results[key];
+                const colorClass = getRiskColor(probability);
+                const conditionName = conditions[key];
+                
+                const resultBlock = document.createElement('div');
+                resultBlock.className = 'p-4 rounded-lg card transition hover:scale-[1.01] duration-200';
+                resultBlock.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-lg font-medium text-gray-200">${conditionName}</h3>
+                        <span class="text-3xl font-bold ${colorClass.replace('bg', 'text')}">${probability}%</span>
+                    </div>
+                    <div class="gauge-bar">
+                        <div class="gauge-fill ${colorClass}" style="width: ${probability}%;"></div>
+                    </div>
+                `;
+                resultsContainer.appendChild(resultBlock);
+            });
+
+            resultsCard.classList.remove('hidden');
+        }
+
+        // --- Event Listener ---
+
+        form.addEventListener('submit', function(event) {
+            event.preventDefault();
+            
+            const latitude = parseFloat(document.getElementById('latitude').value);
+            const longitude = parseFloat(document.getElementById('longitude').value);
+            const month = document.getElementById('month').value;
+            const monthName = months[parseInt(month)];
+
+            if (isNaN(latitude) || isNaN(longitude) || !month) {
+                // Should not happen if inputs are required, but as a safeguard
+                console.error("Invalid input. Please check latitude, longitude, and month.");
+                return;
+            }
+
+            // 1. Simulate API call / Data Processing
+            // In a real hackathon, this is where you'd call your Python/Node backend
+            // running on Google Earth Engine or accessing a NASA data endpoint.
+            
+            try {
+                // Simulate an asynchronous data fetching delay for realism
+                setTimeout(() => {
+                    const likelihoodResults = getMockHistoricalProbability(latitude, longitude, month);
+                    
+                    // 2. Render Results
+                    renderResults(likelihoodResults, latitude, longitude, monthName);
+                }, 750); // Small delay to simulate network latency
+                
+            } catch (error) {
+                // In a production app, show this error gracefully in the UI
+                console.error("Error processing data:", error);
+                // Simple message box replacement for alert()
+                document.getElementById('message-box').innerHTML = '<p class="text-red-400 font-bold">An error occurred while analyzing the data. Please try again.</p>';
+            }
+        });
+
+        // Initialize display by ensuring results card is hidden on load
+        document.addEventListener('DOMContentLoaded', () => {
+            resultsCard.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
